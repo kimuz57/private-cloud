@@ -1,7 +1,7 @@
 import type { UserRole } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { getEnv } from '@/lib/env';
-import { generateOpaqueToken, hashToken } from '@/lib/security/crypto';
+import { generateOpaqueToken, hashToken, isValidOpaqueTokenFormat } from '@/lib/security/crypto';
 import {
   clearMfaCookie,
   clearSessionCookie,
@@ -128,7 +128,7 @@ export async function createPendingMfaSession(params: {
  */
 export async function getCurrentSession(): Promise<SessionContext | null> {
   const rawToken = await getSessionTokenFromCookies();
-  if (!rawToken) return null;
+  if (!isValidOpaqueTokenFormat(rawToken)) return null;
 
   const tokenHash = hashToken(rawToken);
   const now = new Date();
@@ -189,7 +189,7 @@ export async function getCurrentSession(): Promise<SessionContext | null> {
  */
 export async function getPendingMfaSession(): Promise<PendingMfaContext | null> {
   const rawToken = await getMfaTokenFromCookies();
-  if (!rawToken) return null;
+  if (!isValidOpaqueTokenFormat(rawToken)) return null;
 
   const tokenHash = hashToken(rawToken);
   const now = new Date();

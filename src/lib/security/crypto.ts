@@ -4,6 +4,15 @@ import { getEnv } from '@/lib/env';
 const ENCRYPTION_VERSION = 'v1';
 const IV_BYTES = 12; // Standard 96-bit IV for AES-256-GCM
 const AUTH_TAG_BYTES = 16;
+// 32+ random bytes encoded as base64url is at least 43 URL-safe chars
+const OPAQUE_TOKEN_FORMAT = /^[A-Za-z0-9_-]{43,128}$/;
+
+/**
+ * Fast O(1) in-memory format check for opaque session/MFA tokens before hitting PostgreSQL.
+ */
+export function isValidOpaqueTokenFormat(token: string | null | undefined): token is string {
+  return typeof token === 'string' && OPAQUE_TOKEN_FORMAT.test(token);
+}
 
 /**
  * Generate a cryptographically secure opaque token (default 32 bytes = 256 bits entropy).

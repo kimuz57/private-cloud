@@ -4,8 +4,15 @@ import {
   encryptSecret,
   generateOpaqueToken,
   hashToken,
+  isValidOpaqueTokenFormat,
   timingSafeStringEqual,
 } from '@/lib/security/crypto';
+import {
+  API_BUCKET_POLICIES,
+  checkAndConsumeApiRateLimit,
+  classifyApiBucket,
+  resetApiRateLimitStore,
+} from '@/lib/security/api-rate-limit';
 import {
   hashPassword,
   validatePasswordStrength,
@@ -67,6 +74,14 @@ describe('Crypto & Token primitives', () => {
 
   it('rejects insufficient token entropy', () => {
     expect(() => generateOpaqueToken(16)).toThrow();
+  });
+
+  it('validates opaque token format before querying database', () => {
+    const real = generateOpaqueToken(32);
+    expect(isValidOpaqueTokenFormat(real)).toBe(true);
+    expect(isValidOpaqueTokenFormat('short-fake-cookie')).toBe(false);
+    expect(isValidOpaqueTokenFormat('invalid chars !@#$%^&*()_+'.repeat(3))).toBe(false);
+    expect(isValidOpaqueTokenFormat(null)).toBe(false);
   });
 
   it('encrypts and decrypts secrets with AES-256-GCM and detects tampering', () => {
@@ -266,6 +281,33 @@ describe('Brute-force rate limiting', () => {
     await recordLoginFailure('203.0.113.9', 'admin', store, t);
     const blocked = await checkLoginRateLimits('203.0.113.9', 'another_user', store, t);
     expect(blocked.allowed).toBe(false);
+  });
+
+  it('enforces bounded Edge API flood rate limits per bucket and resets after window', () => {
+    resetApiRateLimitStore();
+    expect(classifyApiBucket('/api/health')).toBe('health');
+    expect(classifyApiBucket('/api/auth/login')).toBe('auth');
+    expect(classifyApiBucket('/api/upload/chunk')).toBe('upload');
+    expect(classifyApiBucket('/api/media/123/thumb')).toBe('media');
+    expect(classifyApiBucket('/api/albums')).toBe('default');
+
+    const startMs = 1_700_000_000_000;
+    const limit = API_BUCKET_POLICIES.health.maxRequests;
+
+    for (let i = 0; i < limit; i += 1) {
+      expect(checkAndConsumeApiRateLimit('198.51.100.7', 'health', startMs).allowed).toBe(true);
+    }
+
+    const throttled = checkAndConsumeApiRateLimit('198.51.100.7', 'health', startMs);
+    expect(throttled.allowed).toBe(false);
+    expect(throttled.retryAfterSec).toBeGreaterThan(0);
+
+    // Different IP is unaffected
+    expect(checkAndConsumeApiRateLimit('198.51.100.8', 'health', startMs).allowed).toBe(true);
+
+    // Original IP recovers after window expires
+    const afterWindow = startMs + API_BUCKET_POLICIES.health.windowMs + 1;
+    expect(checkAndConsumeApiRateLimit('198.51.100.7', 'health', afterWindow).allowed).toBe(true);
   });
 });
 
