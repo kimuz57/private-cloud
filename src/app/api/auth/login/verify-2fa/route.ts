@@ -12,7 +12,7 @@ import {
 } from '@/lib/security/rate-limit';
 import { writeAuditLog } from '@/lib/security/audit';
 import { clearMfaCookie } from '@/lib/auth/cookies';
-import { getPendingMfaSession, promotePendingMfaSession } from '@/lib/auth/session';
+import { createAuthenticatedSession, getPendingMfaSession } from '@/lib/auth/session';
 import { handleApiError, jsonError, jsonOk } from '@/lib/http/responses';
 
 const verify2faSchema = z.object({
@@ -97,15 +97,46 @@ export async function POST(request: Request) {
       return jsonError(401, 'INVALID_TOTP', 'Invalid or already used verification code');
     }
 
-    // Record TOTP step for replay protection and rotate into a fresh full session
-    await prisma.user.update({
-      where: { id: pending.user.id },
-      data: { totpLastUsedStep: verification.step },
+    // Atomically consume the pending MFA challenge AND advance totpLastUsedStep
+    // so parallel requests cannot race or replay the same 6-digit code.
+    const verifiedStep = verification.step;
+    const consumed = await prisma.$transaction(async (tx) => {
+      const deletedChallenge = await tx.session.deleteMany({
+        where: {
+          id: pending.sessionId,
+          mfaPending: true,
+        },
+      });
+      if (deletedChallenge.count !== 1) {
+        return false;
+      }
+
+      const updatedStep = await tx.user.updateMany({
+        where: {
+          id: pending.user.id,
+          OR: [{ totpLastUsedStep: null }, { totpLastUsedStep: { lt: verifiedStep } }],
+        },
+        data: { totpLastUsedStep: verifiedStep },
+      });
+      if (updatedStep.count !== 1) {
+        throw new Error('TOTP_REPLAY_DETECTED');
+      }
+
+      return true;
+    }).catch((txErr: unknown) => {
+      if (txErr instanceof Error && txErr.message === 'TOTP_REPLAY_DETECTED') {
+        return false;
+      }
+      throw txErr;
     });
 
+    if (!consumed) {
+      await clearMfaCookie();
+      return jsonError(401, 'INVALID_TOTP', 'Verification code already used or session expired');
+    }
+
     await clearRateLimit(rateKey);
-    await promotePendingMfaSession({
-      pendingSessionId: pending.sessionId,
+    await createAuthenticatedSession({
       userId: pending.user.id,
       ipAddress,
       userAgent,

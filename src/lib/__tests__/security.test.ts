@@ -183,6 +183,42 @@ describe('CSRF Origin/Host validation', () => {
     });
     expect(validateCsrfRequest(req).ok).toBe(false);
   });
+
+  it('pins CSRF strictly to APP_ORIGIN in production even if X-Forwarded-Host is spoofed', () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevOrigin = process.env.APP_ORIGIN;
+    const prevProxy = process.env.TRUST_PROXY;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      process.env.APP_ORIGIN = 'https://cloud.example.com';
+      process.env.TRUST_PROXY = 'true';
+
+      const spoofedReq = new Request('https://cloud.example.com/api/auth/logout', {
+        method: 'POST',
+        headers: {
+          host: 'cloud.example.com',
+          'x-forwarded-host': 'evil.example.net',
+          'x-forwarded-proto': 'https',
+          origin: 'https://evil.example.net',
+        },
+      });
+      expect(validateCsrfRequest(spoofedReq).ok).toBe(false);
+
+      const legitimateReq = new Request('https://cloud.example.com/api/auth/logout', {
+        method: 'POST',
+        headers: {
+          host: 'cloud.example.com',
+          'x-forwarded-proto': 'https',
+          origin: 'https://cloud.example.com',
+        },
+      });
+      expect(validateCsrfRequest(legitimateReq).ok).toBe(true);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+      process.env.APP_ORIGIN = prevOrigin;
+      process.env.TRUST_PROXY = prevProxy;
+    }
+  });
 });
 
 describe('Brute-force rate limiting', () => {
@@ -207,11 +243,29 @@ describe('Brute-force rate limiting', () => {
     const allowedAgain = await checkLoginRateLimits('10.0.0.5', 'alice', store, afterLockout);
     expect(allowedAgain.allowed).toBe(true);
 
-    // Clearing limits resets immediately
+    // Clearing limits resets username bucket ONLY — never clears IP counter (prevents DEMO-account IP reset bypass)
     await recordLoginFailure('10.0.0.5', 'alice', store, afterLockout);
     await clearLoginRateLimits('10.0.0.5', 'alice', store);
     const resetCheck = await checkLoginRateLimits('10.0.0.5', 'alice', store, afterLockout);
     expect(resetCheck.remaining).toBe(5);
+  });
+
+  it('prevents a successful DEMO login from resetting the per-IP brute-force counter', async () => {
+    const store = createMemoryRateLimitStore();
+    const t = new Date('2026-12-01T01:00:00Z');
+
+    // Attacker sprays 9 failed attempts across different usernames from the same IP
+    for (let i = 0; i < 9; i += 1) {
+      await recordLoginFailure('203.0.113.9', `target_${i}`, store, t);
+    }
+
+    // Attacker logs in with the public DEMO account from the same IP
+    await clearLoginRateLimits('203.0.113.9', 'demo', store);
+
+    // 10th failed attempt on another username must STILL trigger IP lockout!
+    await recordLoginFailure('203.0.113.9', 'admin', store, t);
+    const blocked = await checkLoginRateLimits('203.0.113.9', 'another_user', store, t);
+    expect(blocked.allowed).toBe(false);
   });
 });
 

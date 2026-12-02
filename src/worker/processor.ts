@@ -99,6 +99,35 @@ export async function cleanupExpiredUploadSessions(): Promise<number> {
 }
 
 /**
+ * Prunes expired sessions and stale unlocked rate-limit records so unauthenticated
+ * username-spraying cannot grow PostgreSQL tables unboundedly.
+ */
+export async function cleanupExpiredAuthRecords(): Promise<{
+  expiredSessions: number;
+  expiredRateLimits: number;
+}> {
+  const now = new Date();
+  const staleWindowCutoff = new Date(now.getTime() - 60 * 60 * 1000); // > 1 hour old
+
+  const [sessionsRes, rateRes] = await Promise.all([
+    prisma.session.deleteMany({
+      where: { expiresAt: { lt: now } },
+    }),
+    prisma.rateLimit.deleteMany({
+      where: {
+        windowStart: { lt: staleWindowCutoff },
+        OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }],
+      },
+    }),
+  ]);
+
+  return {
+    expiredSessions: sessionsRes.count,
+    expiredRateLimits: rateRes.count,
+  };
+}
+
+/**
  * Purges soft-deleted media older than 30 days from both disk and PostgreSQL.
  */
 export async function purgeExpiredTrashMedia(): Promise<number> {
@@ -239,6 +268,7 @@ async function handleVideoTranscodeJob(job: ClaimedJob): Promise<void> {
 
 async function handleCleanupJob(job: ClaimedJob): Promise<void> {
   await cleanupExpiredUploadSessions();
+  await cleanupExpiredAuthRecords();
   await purgeExpiredTrashMedia();
 
   await prisma.mediaJob.update({

@@ -27,6 +27,12 @@ function buildExpectedOrigins(headers: Headers): Set<string> {
     allowed.add(configured);
   }
 
+  // In production, strictly pin CSRF validation to the configured APP_ORIGIN only.
+  // Never trust client-modifiable Host or X-Forwarded-Host headers to widen allowed origins.
+  if (process.env.NODE_ENV === 'production' && allowed.size > 0) {
+    return allowed;
+  }
+
   const forwardedHost = isProxyTrusted() ? headers.get('x-forwarded-host') : null;
   const host = (forwardedHost ?? headers.get('host'))?.split(',')[0]?.trim();
   if (host) {
@@ -38,7 +44,6 @@ function buildExpectedOrigins(headers: Headers): Set<string> {
       const origin = normalizeOrigin(`${forwardedProto}://${host}`);
       if (origin) allowed.add(origin);
     } else {
-      // Allow matching configured scheme (or http in local dev)
       const defaultScheme = configured?.startsWith('https://') ? 'https' : 'http';
       const origin = normalizeOrigin(`${defaultScheme}://${host}`);
       if (origin) allowed.add(origin);

@@ -17,6 +17,14 @@ export interface RateLimitStore {
   get(key: string): Promise<RateLimitRecord | null>;
   upsert(record: RateLimitRecord): Promise<void>;
   delete(key: string): Promise<void>;
+  /**
+   * Optional atomic increment operation to eliminate TOCTOU race conditions under parallel bursts.
+   */
+  atomicRecordFailure?(
+    key: string,
+    policy: RateLimitPolicy,
+    now: Date
+  ): Promise<RateLimitRecord>;
 }
 
 export interface RateLimitDecision {
@@ -73,6 +81,67 @@ export const prismaRateLimitStore: RateLimitStore = {
   },
   async delete(key: string): Promise<void> {
     await prisma.rateLimit.deleteMany({ where: { key } });
+  },
+  async atomicRecordFailure(
+    key: string,
+    policy: RateLimitPolicy,
+    now: Date
+  ): Promise<RateLimitRecord> {
+    const windowCutoff = new Date(now.getTime() - policy.windowMs);
+    const lockUntilIfTriggered = new Date(now.getTime() + policy.lockoutMs);
+
+    const rows = await prisma.$queryRaw<
+      Array<{
+        key: string;
+        count: number;
+        windowStart: Date;
+        lockedUntil: Date | null;
+      }>
+    >`
+      INSERT INTO rate_limits (key, count, window_start, locked_until, updated_at)
+      VALUES (
+        ${key},
+        1,
+        ${now},
+        CASE WHEN 1 >= ${policy.maxAttempts} THEN ${lockUntilIfTriggered}::timestamp ELSE NULL END,
+        ${now}
+      )
+      ON CONFLICT (key) DO UPDATE SET
+        count = CASE
+          WHEN rate_limits.window_start <= ${windowCutoff}
+            OR (rate_limits.locked_until IS NOT NULL AND rate_limits.locked_until <= ${now})
+          THEN 1
+          ELSE rate_limits.count + 1
+        END,
+        window_start = CASE
+          WHEN rate_limits.window_start <= ${windowCutoff}
+            OR (rate_limits.locked_until IS NOT NULL AND rate_limits.locked_until <= ${now})
+          THEN ${now}
+          ELSE rate_limits.window_start
+        END,
+        locked_until = CASE
+          WHEN (
+            CASE
+              WHEN rate_limits.window_start <= ${windowCutoff}
+                OR (rate_limits.locked_until IS NOT NULL AND rate_limits.locked_until <= ${now})
+              THEN 1
+              ELSE rate_limits.count + 1
+            END
+          ) >= ${policy.maxAttempts}
+          THEN ${lockUntilIfTriggered}::timestamp
+          ELSE NULL
+        END,
+        updated_at = ${now}
+      RETURNING key, count, window_start AS "windowStart", locked_until AS "lockedUntil"
+    `;
+
+    const row = rows[0]!;
+    return {
+      key: row.key,
+      count: row.count,
+      windowStart: row.windowStart,
+      lockedUntil: row.lockedUntil,
+    };
   },
 };
 
@@ -142,6 +211,27 @@ export async function recordRateLimitFailure(
   store: RateLimitStore = prismaRateLimitStore,
   now = new Date()
 ): Promise<RateLimitDecision> {
+  if (store.atomicRecordFailure) {
+    const updated = await store.atomicRecordFailure(key, policy, now);
+    if (updated.lockedUntil && updated.lockedUntil.getTime() > now.getTime()) {
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSec: Math.max(
+          1,
+          Math.ceil((updated.lockedUntil.getTime() - now.getTime()) / 1000)
+        ),
+        lockedUntil: updated.lockedUntil,
+      };
+    }
+    return {
+      allowed: true,
+      remaining: Math.max(0, policy.maxAttempts - updated.count),
+      retryAfterSec: 0,
+      lockedUntil: null,
+    };
+  }
+
   const existing = await store.get(key);
   const windowExpired =
     !existing ||
@@ -234,14 +324,16 @@ export async function recordLoginFailure(
   ]);
 }
 
+/**
+ * Clears ONLY the per-username failure bucket upon successful login.
+ * Intentionally NEVER clears `login:ip:<ip>` so a known low-privilege/DEMO account
+ * cannot be used to reset per-IP brute-force counters while spraying other accounts.
+ */
 export async function clearLoginRateLimits(
-  ipAddress: string,
+  _ipAddress: string,
   username: string,
   store: RateLimitStore = prismaRateLimitStore
 ): Promise<void> {
   const normalizedUser = username.trim().toLowerCase();
-  await Promise.all([
-    clearRateLimit(`login:user:${normalizedUser}`, store),
-    clearRateLimit(`login:ip:${ipAddress}`, store),
-  ]);
+  await clearRateLimit(`login:user:${normalizedUser}`, store);
 }

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db';
 import { ensureStorageDirectories } from '@/lib/storage/paths';
 import {
   claimNextMediaJob,
+  cleanupExpiredAuthRecords,
   cleanupExpiredUploadSessions,
   executeMediaJob,
   recoverStaleJobs,
@@ -56,10 +57,16 @@ async function runMaintenanceIfDue(): Promise<void> {
   try {
     const recovered = await recoverStaleJobs();
     const expiredUploads = await cleanupExpiredUploadSessions();
+    const authCleanup = await cleanupExpiredAuthRecords();
     await ensureDailyCleanupJobScheduled();
-    if (recovered > 0 || expiredUploads > 0) {
+    if (
+      recovered > 0 ||
+      expiredUploads > 0 ||
+      authCleanup.expiredSessions > 0 ||
+      authCleanup.expiredRateLimits > 0
+    ) {
       console.log(
-        `[worker] hourly sweep complete: recoveredJobs=${recovered}, expiredUploads=${expiredUploads}`
+        `[worker] hourly sweep complete: recoveredJobs=${recovered}, expiredUploads=${expiredUploads}, expiredSessions=${authCleanup.expiredSessions}, expiredRateLimits=${authCleanup.expiredRateLimits}`
       );
     }
   } catch (err) {
