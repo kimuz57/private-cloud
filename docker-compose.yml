@@ -26,8 +26,9 @@ services:
       PORT: 3000
       STORAGE_ROOT: /app/storage
     ports:
-      # Bind strictly to localhost — Nginx Reverse Proxy terminates HTTPS on 80/443
-      - "127.0.0.1:3000:3000"
+      # Bind strictly to localhost (default 3004 to avoid colliding with existing apps on 3000-3003)
+      # Cloudflare Tunnel / Nginx forwards public HTTPS traffic to http://127.0.0.1:3004
+      - "127.0.0.1:${HOST_PORT:-3004}:3000"
     volumes:
       - "${HOST_STORAGE_PATH:-/var/data/private-cloud}:/app/storage"
     extra_hosts:

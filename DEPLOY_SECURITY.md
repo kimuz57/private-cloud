@@ -115,7 +115,25 @@ sudo ufw status verbose
 
 ---
 
-## 4. Nginx Reverse Proxy (HTTPS + Unlimited Chunked Upload + Video Range Streaming)
+## 4. Exposure Options: Cloudflare Tunnel (Recommended for Localhost-Only Servers) OR Nginx HTTPS
+
+### Option A: Cloudflare Tunnel (`cloudflared`) — Zero Open Public Ports
+
+If your server runs everything on `127.0.0.1` via Cloudflare Tunnel:
+1. Keep UFW blocking **all** inbound public ports except rate-limited SSH (you do **not** need ports `80` or `443` open!).
+2. Keep `HOST_PORT="3004"` in `.env` so Docker binds only `127.0.0.1:3004 -> container:3000`.
+3. In **Cloudflare Zero Trust → Networks → Tunnels → Public Hostname**, add:
+   - **Subdomain / Domain:** `cloud.yourdomain.com`
+   - **Service:** `HTTP` → `localhost:3004`
+4. Set these values in `.env` on the server:
+   - `APP_ORIGIN="https://cloud.yourdomain.com"`
+   - `COOKIE_SECURE="true"`
+   - `TRUST_PROXY="true"` (app reads `CF-Connecting-IP` for accurate rate limiting)
+5. **Large file uploads work automatically:** Cloudflare Free caps each single HTTP request at 100 MB, while this app slices uploads into **5 MB chunks** (`/api/upload/chunk`), so multi-GB 4K videos pass through Cloudflare Tunnel seamlessly.
+
+---
+
+### Option B: Nginx Reverse Proxy (HTTPS + Unlimited Chunked Upload + Video Range Streaming)
 
 Install Nginx + Certbot and issue a TLS certificate for your domain (e.g., `cloud.yourdomain.com`):
 
