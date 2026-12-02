@@ -1,0 +1,40 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js build output
+/.next/
+/out/
+
+# Local storage & media (NEVER commit media files)
+/storage-dev/
+/storage/
+
+# Environment files & secrets
+.env
+.env.local
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Testing & coverage
+/coverage
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+*.tsbuildinfo
+next-env.d.ts
+
+# Unrelated local scratch media/scripts
+about_you_python.mp4
+make_about_you_video.py
