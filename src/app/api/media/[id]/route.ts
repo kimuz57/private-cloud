@@ -1,7 +1,15 @@
 import { prisma } from '@/lib/db';
-import { AuthError, getVisibilityScopeWhere, requireAuth } from '@/lib/auth/guards';
-import { assertValidUuid } from '@/lib/media/access';
-import { handleApiError, jsonOk } from '@/lib/http/responses';
+import {
+  AuthError,
+  getVisibilityScopeWhere,
+  requireAuth,
+  requireWriteAccess,
+} from '@/lib/auth/guards';
+import { assertValidUuid, getAuthorizedMediaAsset } from '@/lib/media/access';
+import { validateCsrfRequest } from '@/lib/security/csrf';
+import { getClientIp, getClientUserAgent } from '@/lib/security/ip';
+import { writeAuditLog } from '@/lib/security/audit';
+import { handleApiError, jsonError, jsonOk } from '@/lib/http/responses';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -86,6 +94,49 @@ export async function GET(_request: Request, context: RouteContext) {
         isFavorite: media.favorites.length > 0,
         albums: media.albums.map((entry) => entry.album),
       },
+    });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  try {
+    const csrf = validateCsrfRequest(request);
+    if (!csrf.ok) {
+      return jsonError(403, 'CSRF_REJECTED', 'Cross-origin request rejected');
+    }
+
+    const auth = await requireAuth();
+    requireWriteAccess(auth);
+
+    const { id } = await context.params;
+    const media = await getAuthorizedMediaAsset(auth, id);
+
+    const deletedAt = new Date();
+    await prisma.$transaction([
+      prisma.media.update({
+        where: { id: media.id },
+        data: { deletedAt },
+      }),
+      prisma.album.updateMany({
+        where: { coverMediaId: media.id },
+        data: { coverMediaId: null },
+      }),
+    ]);
+
+    await writeAuditLog({
+      userId: auth.user.id,
+      action: 'MEDIA_DELETED',
+      ipAddress: getClientIp(request.headers),
+      userAgent: getClientUserAgent(request.headers),
+      metadata: { mediaId: media.id },
+    });
+
+    return jsonOk({
+      status: 'TRASHED',
+      mediaId: media.id,
+      deletedAt: deletedAt.toISOString(),
     });
   } catch (err) {
     return handleApiError(err);

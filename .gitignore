@@ -5,6 +5,7 @@
 
 # Next.js build output
 /.next/
+/.next-build-check/
 /out/
 
 # Local storage & media (NEVER commit media files)
