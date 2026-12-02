@@ -1,0 +1,97 @@
+# ==============================================================================
+# Private Personal Media Cloud — Production Docker Compose
+#
+# Architecture Rule:
+# - PostgreSQL runs natively on the Linux HOST machine (NO postgres container here).
+# - Both containers reach Host PostgreSQL via `host.docker.internal` mapped to
+#   `host-gateway`, over a deterministic private bridge subnet (`172.28.0.0/24`)
+#   so `pg_hba.conf` and UFW can restrict port 5432 strictly to this subnet.
+# - All media files live outside Next.js in a host volume mounted at `/app/storage`.
+# ==============================================================================
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    container_name: pmcloud-web
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+      STORAGE_ROOT: /app/storage
+    ports:
+      # Bind strictly to localhost — Nginx Reverse Proxy terminates HTTPS on 80/443
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - "${HOST_STORAGE_PATH:-/var/data/private-cloud}:/app/storage"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - pmcloud_net
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    read_only: false
+    tmpfs:
+      - /tmp:size=256M,mode=1777
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    container_name: pmcloud-worker
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STORAGE_ROOT: /app/storage
+    volumes:
+      - "${HOST_STORAGE_PATH:-/var/data/private-cloud}:/app/storage"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - pmcloud_net
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    # Guardrails so ffmpeg transcoding (concurrency=1) never starves the host or PostgreSQL
+    cpus: "1.5"
+    mem_limit: 1536m
+    tmpfs:
+      - /tmp:size=512M,mode=1777
+    depends_on:
+      web:
+        condition: service_healthy
+
+networks:
+  pmcloud_net:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-pmcloud
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+          gateway: 172.28.0.1

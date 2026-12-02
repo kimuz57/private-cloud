@@ -1,0 +1,32 @@
+# Dependencies & build caches
+node_modules
+.next
+.next-build-check
+out
+coverage
+*.tsbuildinfo
+
+# Git & editor files
+.git
+.gitignore
+.vscode
+.idea
+.agents
+
+# Secrets & local env files (NEVER bake secrets into Docker image layers)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local media storage & scratch artifacts
+storage
+storage-dev
+about_you_python.mp4
+make_about_you_video.py
+antigravity_cloud_prompt.md
+
+# Docs
+README.md
+DEPLOY_SECURITY.md
