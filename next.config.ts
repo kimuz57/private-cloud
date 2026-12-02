@@ -49,7 +49,7 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ['argon2', '@prisma/client', 'prisma'],
+  serverExternalPackages: ['argon2', '@prisma/client', 'prisma', 'sharp'],
   images: {
     // All media is served via authenticated API routes, never public/
     unoptimized: true,
