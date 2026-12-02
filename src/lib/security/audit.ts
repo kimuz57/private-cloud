@@ -20,6 +20,7 @@ export type AuditAction =
   | 'MEDIA_DELETED'
   | 'MEDIA_RESTORED'
   | 'MEDIA_PURGED'
+  | 'MEDIA_SCOPE_CHANGED'
   | 'ALBUM_CREATED'
   | 'ALBUM_UPDATED'
   | 'ALBUM_DELETED';

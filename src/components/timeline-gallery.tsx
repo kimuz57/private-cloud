@@ -36,6 +36,7 @@ interface TimelineGalleryProps {
   initialNextCursor: string | null;
   initialAlbums: AlbumDTO[];
   isReadOnly: boolean;
+  isAdmin?: boolean;
   albumId?: string | null;
   albumName?: string | null;
   headerSlot?: React.ReactNode;
@@ -46,6 +47,7 @@ export function TimelineGallery({
   initialNextCursor,
   initialAlbums,
   isReadOnly,
+  isAdmin = false,
   albumId = null,
   albumName = null,
   headerSlot,
@@ -356,6 +358,28 @@ export function TimelineGallery({
       }
     },
     [albumId, showToast]
+  );
+
+  const handleChangeVisibilityScope = useCallback(
+    async (mediaId: string, scope: 'PRIVATE' | 'DEMO') => {
+      if (!isAdmin) return;
+      const res = await fetch(`/api/media/${mediaId}/scope`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visibilityScope: scope }),
+      });
+      if (!res.ok) {
+        showToast('Could not change visibility scope.');
+        return;
+      }
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === mediaId ? { ...item, visibilityScope: scope } : item
+        )
+      );
+      showToast(`Visibility set to ${scope}.`);
+    },
+    [isAdmin, showToast]
   );
 
   const dateGroups = useMemo(() => groupMediaByDate(items), [items]);
@@ -766,6 +790,7 @@ export function TimelineGallery({
           items={items}
           activeIndex={lightboxIndex}
           isReadOnly={isReadOnly}
+          isAdmin={isAdmin}
           currentAlbumId={albumId}
           onClose={() => setLightboxIndex(null)}
           onNavigate={setLightboxIndex}
@@ -773,6 +798,7 @@ export function TimelineGallery({
           onAddToAlbum={(mediaId) => setModalState({ type: 'addToAlbum', mediaIds: [mediaId] })}
           onTrashItem={handleTrashSingle}
           onSetAlbumCover={albumId ? handleSetAlbumCover : undefined}
+          onChangeVisibilityScope={isAdmin ? handleChangeVisibilityScope : undefined}
         />
       )}
 

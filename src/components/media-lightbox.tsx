@@ -30,6 +30,7 @@ interface MediaLightboxProps {
   items: MediaItemDTO[];
   activeIndex: number;
   isReadOnly: boolean;
+  isAdmin?: boolean;
   currentAlbumId?: string | null;
   onClose: () => void;
   onNavigate: (nextIndex: number) => void;
@@ -37,6 +38,7 @@ interface MediaLightboxProps {
   onAddToAlbum: (mediaId: string) => void;
   onTrashItem: (mediaId: string) => Promise<void>;
   onSetAlbumCover?: (mediaId: string) => Promise<void>;
+  onChangeVisibilityScope?: (mediaId: string, scope: 'PRIVATE' | 'DEMO') => Promise<void>;
 }
 
 function formatFullDateTime(iso: string): string {
@@ -54,6 +56,7 @@ export function MediaLightbox({
   items,
   activeIndex,
   isReadOnly,
+  isAdmin = false,
   currentAlbumId,
   onClose,
   onNavigate,
@@ -61,6 +64,7 @@ export function MediaLightbox({
   onAddToAlbum,
   onTrashItem,
   onSetAlbumCover,
+  onChangeVisibilityScope,
 }: MediaLightboxProps) {
   const item = items[activeIndex];
   const [showOriginal, setShowOriginal] = useState(false);
@@ -522,6 +526,45 @@ export function MediaLightbox({
                     <dt className="text-zinc-400">Uploaded by</dt>
                     <dd className="mt-0.5 text-zinc-200">{detail.uploadedBy}</dd>
                   </div>
+
+                  {isAdmin && onChangeVisibilityScope && (
+                    <div className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+                      <dt className="text-zinc-400">Visibility Scope (Admin)</dt>
+                      <dd className="flex items-center gap-1.5 pt-0.5">
+                        {(['PRIVATE', 'DEMO'] as const).map((scope) => {
+                          const active = item.visibilityScope === scope;
+                          return (
+                            <button
+                              key={scope}
+                              type="button"
+                              disabled={busyAction === 'scope'}
+                              onClick={async () => {
+                                if (active) return;
+                                setBusyAction('scope');
+                                try {
+                                  await onChangeVisibilityScope(item.id, scope);
+                                } finally {
+                                  setBusyAction(null);
+                                }
+                              }}
+                              className={`flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                                active
+                                  ? scope === 'DEMO'
+                                    ? 'bg-amber-500 text-zinc-950'
+                                    : 'bg-blue-600 text-white'
+                                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              {scope}
+                            </button>
+                          );
+                        })}
+                      </dd>
+                      <p className="text-[10px] text-zinc-500">
+                        Only items marked DEMO are visible to read-only portfolio visitors.
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <dt className="text-zinc-400">Albums</dt>

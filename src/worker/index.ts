@@ -4,34 +4,62 @@ import {
   claimNextMediaJob,
   cleanupExpiredUploadSessions,
   executeMediaJob,
-  purgeExpiredTrashMedia,
   recoverStaleJobs,
 } from '@/worker/processor';
 
 const POLL_INTERVAL_MS = 2_000;
-const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000; // Hourly expired-upload & daily trash sweep
+const HOURLY_SWEEP_INTERVAL_MS = 60 * 60 * 1000; // Hourly stale-lock & expired-chunk check
+const DAILY_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000; // Daily 30-day Trash Auto-Purge job
 
 let shuttingDown = false;
-let lastMaintenanceAt = 0;
+let lastHourlySweepAt = 0;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Ensures a daily CLEANUP job is enqueued in `media_jobs` at most once every 24 hours.
+ */
+async function ensureDailyCleanupJobScheduled(): Promise<void> {
+  const cutoff = new Date(Date.now() - DAILY_CLEANUP_INTERVAL_MS);
+  const recentOrPending = await prisma.mediaJob.findFirst({
+    where: {
+      type: 'CLEANUP',
+      OR: [
+        { status: { in: ['PENDING', 'PROCESSING'] } },
+        { status: 'DONE', updatedAt: { gte: cutoff } },
+      ],
+    },
+    select: { id: true },
+  });
+
+  if (!recentOrPending) {
+    await prisma.mediaJob.create({
+      data: {
+        mediaId: null,
+        type: 'CLEANUP',
+        status: 'PENDING',
+      },
+    });
+    console.log('[worker] scheduled daily 30-day Trash CLEANUP job');
+  }
+}
+
 async function runMaintenanceIfDue(): Promise<void> {
   const now = Date.now();
-  if (now - lastMaintenanceAt < MAINTENANCE_INTERVAL_MS) {
+  if (now - lastHourlySweepAt < HOURLY_SWEEP_INTERVAL_MS) {
     return;
   }
-  lastMaintenanceAt = now;
+  lastHourlySweepAt = now;
 
   try {
     const recovered = await recoverStaleJobs();
     const expiredUploads = await cleanupExpiredUploadSessions();
-    const purgedMedia = await purgeExpiredTrashMedia();
-    if (recovered > 0 || expiredUploads > 0 || purgedMedia > 0) {
+    await ensureDailyCleanupJobScheduled();
+    if (recovered > 0 || expiredUploads > 0) {
       console.log(
-        `[worker] maintenance complete: recoveredJobs=${recovered}, expiredUploads=${expiredUploads}, purgedTrash=${purgedMedia}`
+        `[worker] hourly sweep complete: recoveredJobs=${recovered}, expiredUploads=${expiredUploads}`
       );
     }
   } catch (err) {
@@ -61,7 +89,6 @@ async function main(): Promise<void> {
         console.log(`[worker] processing job ${job.id} (${job.type}, attempt ${job.attempts})`);
         await executeMediaJob(job);
         console.log(`[worker] finished job ${job.id}`);
-        // Immediately loop to pick up next queued job without idle sleep
         continue;
       }
     } catch (err) {

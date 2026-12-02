@@ -38,6 +38,9 @@ export function AppShell({ user, initialTheme, children }: AppShellProps) {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const isDemo = user.role === 'DEMO';
+  const navItems = isDemo
+    ? NAV_ITEMS.filter((item) => item.href !== '/trash')
+    : NAV_ITEMS;
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -75,7 +78,7 @@ export function AppShell({ user, initialTheme, children }: AppShellProps) {
             </Link>
 
             <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
-              {NAV_ITEMS.map(({ href, label, Icon }) => {
+              {navItems.map(({ href, label, Icon }) => {
                 const active =
                   href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
                 return (
@@ -137,8 +140,8 @@ export function AppShell({ user, initialTheme, children }: AppShellProps) {
         className="fixed inset-x-0 bottom-0 z-30 border-t bg-[var(--bg-surface)]/95 backdrop-blur-md md:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        <div className="grid grid-cols-4">
-          {NAV_ITEMS.map(({ href, label, Icon }) => {
+        <div className={`grid ${navItems.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>
+          {navItems.map(({ href, label, Icon }) => {
             const active =
               href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
             return (

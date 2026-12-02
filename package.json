@@ -15,7 +15,8 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "user:create": "tsx --env-file=.env scripts/create-user.ts",
-    "worker": "tsx --env-file=.env src/worker/index.ts"
+    "worker": "tsx --env-file=.env src/worker/index.ts",
+    "worker:cleanup": "tsx --env-file=.env scripts/run-trash-cleanup.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",

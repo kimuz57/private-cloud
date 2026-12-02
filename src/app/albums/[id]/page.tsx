@@ -68,6 +68,7 @@ export default async function AlbumDetailPage({ params }: PageProps) {
         initialNextCursor={nextCursor}
         initialAlbums={albums}
         isReadOnly={isReadOnly}
+        isAdmin={ctx.user.role === 'ADMIN'}
         albumId={album.id}
         albumName={album.name}
         headerSlot={

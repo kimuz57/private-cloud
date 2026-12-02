@@ -33,6 +33,7 @@ export default async function HomePage() {
         initialNextCursor={nextCursor}
         initialAlbums={albums}
         isReadOnly={isReadOnly}
+        isAdmin={ctx.user.role === 'ADMIN'}
         headerSlot={
           <div className="space-y-4">
             <section className="flex flex-col justify-between gap-2 border-b pb-4 sm:flex-row sm:items-end">
