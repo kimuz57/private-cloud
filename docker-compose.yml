@@ -39,6 +39,9 @@ services:
       - "no-new-privileges:true"
     cap_drop:
       - ALL
+    # Supplementary GID for isolated host storage mounts (e.g. dedicated host group `pmcloud` GID 1050)
+    group_add:
+      - "${HOST_STORAGE_GID:-1050}"
     read_only: false
     tmpfs:
       - /tmp:size=256M,mode=1777
@@ -78,6 +81,8 @@ services:
       - "no-new-privileges:true"
     cap_drop:
       - ALL
+    group_add:
+      - "${HOST_STORAGE_GID:-1050}"
     # Guardrails so ffmpeg transcoding (concurrency=1) never starves the host or PostgreSQL
     cpus: "1.5"
     mem_limit: 1536m
