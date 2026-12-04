@@ -6,7 +6,6 @@ import { useState } from 'react';
 import {
   FolderHeart,
   Image as ImageIcon,
-  Lock,
   LogOut,
   ShieldCheck,
   Trash2,
@@ -14,6 +13,7 @@ import {
 import type { UserRole } from '@prisma/client';
 import type { ThemePreference } from '@/lib/auth/cookies';
 import { ThemeToggle } from '@/components/theme-toggle';
+import appIcon from '@/app/icon.png';
 
 interface AppShellProps {
   user: {
@@ -69,11 +69,17 @@ export function AppShell({ user, initialTheme, children }: AppShellProps) {
           <div className="flex min-w-0 items-center gap-6">
             <Link
               href="/"
-              className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+              className="no-native-drag flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[var(--text-primary)]"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--text-primary)] text-[var(--bg-surface)]">
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={appIcon.src}
+                alt=""
+                width={28}
+                height={28}
+                draggable={false}
+                className="no-native-drag pointer-events-none h-7 w-7 shrink-0 rounded-lg shadow-xs"
+              />
               <span className="truncate">Private Cloud</span>
             </Link>
 

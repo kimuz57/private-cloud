@@ -8,6 +8,12 @@ export const metadata: Metadata = {
     template: '%s · Private Media Cloud',
   },
   description: 'Self-hosted private photo and video vault.',
+  applicationName: 'Private Media Cloud',
+  appleWebApp: {
+    capable: true,
+    title: 'Private Cloud',
+    statusBarStyle: 'default',
+  },
   robots: {
     index: false,
     follow: false,

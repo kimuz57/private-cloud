@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { Lock } from 'lucide-react';
 import { getThemeFromCookies } from '@/lib/auth/cookies';
 import { getCurrentSession } from '@/lib/auth/session';
 import { LoginForm } from '@/components/login-form';
 import { ThemeToggle } from '@/components/theme-toggle';
+import appIcon from '@/app/icon.png';
 
 export const metadata: Metadata = {
   title: 'Sign In',
@@ -20,10 +20,16 @@ export default async function LoginPage() {
   return (
     <div className="relative flex min-h-dvh flex-col bg-[var(--bg-canvas)]">
       <header className="flex items-center justify-between px-5 py-4 sm:px-8">
-        <div className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--text-primary)] text-[var(--bg-surface)]">
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
+        <div className="no-native-drag flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={appIcon.src}
+            alt=""
+            width={28}
+            height={28}
+            draggable={false}
+            className="no-native-drag pointer-events-none h-7 w-7 shrink-0 rounded-lg shadow-xs"
+          />
           <span>Private Media Cloud</span>
         </div>
         <ThemeToggle initialTheme={theme} />
