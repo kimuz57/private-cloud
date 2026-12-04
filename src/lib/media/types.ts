@@ -53,6 +53,12 @@ export interface MediaDateGroup {
   items: MediaItemDTO[];
 }
 
+export interface TimelineDateBucket {
+  dateKey: string; // YYYY-MM-DD in target timezone
+  count: number;
+  startIndex: number; // 0-based global index of the first item in this bucket
+}
+
 export function formatBytes(raw: string | number): string {
   const bytes = typeof raw === 'string' ? Number(raw) : raw;
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
@@ -106,7 +112,35 @@ export function formatDateHeaderLabel(date: Date): string {
   }).format(date);
 }
 
-function toLocalDayKey(date: Date): string {
+/**
+ * Formats a YYYY-MM-DD bucket key into a localized human heading without timezone shift.
+ */
+export function formatDateKeyHeaderLabel(dateKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return 'Unknown Date';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const localNoon = new Date(year, month - 1, day, 12, 0, 0);
+  if (Number.isNaN(localNoon.getTime())) return dateKey;
+  return formatDateHeaderLabel(localNoon);
+}
+
+/**
+ * Short month + year badge (e.g. "Nov 2026") for the quick-jump timeline scrubber tooltip.
+ */
+export function formatDateKeyShortLabel(dateKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  if (!match) return dateKey;
+  const localNoon = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0);
+  if (Number.isNaN(localNoon.getTime())) return dateKey;
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    year: 'numeric',
+  }).format(localNoon);
+}
+
+export function toLocalDayKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');

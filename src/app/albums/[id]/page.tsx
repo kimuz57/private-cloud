@@ -50,7 +50,7 @@ export default async function AlbumDetailPage({ params }: PageProps) {
     notFound();
   }
 
-  const [{ items, nextCursor }, albums] = await Promise.all([
+  const [{ items, totalCount, buckets, timeZone }, albums] = await Promise.all([
     fetchInitialTimelinePage({
       userId: ctx.user.id,
       role: ctx.user.role,
@@ -65,7 +65,9 @@ export default async function AlbumDetailPage({ params }: PageProps) {
     <AppShell user={ctx.user} initialTheme={theme}>
       <TimelineGallery
         initialItems={items}
-        initialNextCursor={nextCursor}
+        initialTotalCount={totalCount}
+        initialBuckets={buckets}
+        initialTimeZone={timeZone}
         initialAlbums={albums}
         isReadOnly={isReadOnly}
         isAdmin={ctx.user.role === 'ADMIN'}

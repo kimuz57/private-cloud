@@ -27,8 +27,9 @@ import {
 } from '@/lib/media/types';
 
 interface MediaLightboxProps {
-  items: MediaItemDTO[];
+  activeItem: MediaItemDTO | null;
   activeIndex: number;
+  totalCount: number;
   isReadOnly: boolean;
   isAdmin?: boolean;
   currentAlbumId?: string | null;
@@ -53,8 +54,9 @@ function formatFullDateTime(iso: string): string {
 }
 
 export function MediaLightbox({
-  items,
+  activeItem,
   activeIndex,
+  totalCount,
   isReadOnly,
   isAdmin = false,
   currentAlbumId,
@@ -66,7 +68,7 @@ export function MediaLightbox({
   onSetAlbumCover,
   onChangeVisibilityScope,
 }: MediaLightboxProps) {
-  const item = items[activeIndex];
+  const item = activeItem;
   const [showOriginal, setShowOriginal] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [detail, setDetail] = useState<MediaDetailDTO | null>(null);
@@ -76,7 +78,7 @@ export function MediaLightbox({
   const [coverFeedback, setCoverFeedback] = useState<string | null>(null);
 
   const hasPrev = activeIndex > 0;
-  const hasNext = activeIndex < items.length - 1;
+  const hasNext = activeIndex < totalCount - 1;
 
   // Reset per-item viewer toggles when navigating between items
   useEffect(() => {
@@ -141,7 +143,65 @@ export function MediaLightbox({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeIndex, handleFavoriteClick, hasNext, hasPrev, isReadOnly, onClose, onNavigate]);
 
-  if (!item) return null;
+  if (!item) {
+    if (totalCount <= 0 || activeIndex < 0 || activeIndex >= totalCount) {
+      return null;
+    }
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Loading media item"
+        className="fixed inset-0 z-50 flex flex-col bg-zinc-950/96 text-zinc-100 backdrop-blur-md"
+        style={{ overscrollBehavior: 'contain' }}
+      >
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/80 px-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close viewer"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-zinc-300">Loading item…</p>
+              <p className="text-[11px] text-zinc-400 tabular-nums">
+                {activeIndex + 1} / {totalCount}
+              </p>
+            </div>
+          </div>
+        </header>
+        <div className="relative flex flex-1 items-center justify-center p-4">
+          {hasPrev && (
+            <button
+              type="button"
+              onClick={() => onNavigate(activeIndex - 1)}
+              aria-label="Previous item"
+              className="absolute left-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-zinc-900/80 text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+            >
+              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+            </button>
+          )}
+          {hasNext && (
+            <button
+              type="button"
+              onClick={() => onNavigate(activeIndex + 1)}
+              aria-label="Next item"
+              className="absolute right-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-zinc-900/80 text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+            >
+              <ChevronRight className="h-6 w-6" aria-hidden="true" />
+            </button>
+          )}
+          <div className="flex items-center gap-2 text-sm text-zinc-400">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+            <span>Loading window…</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleConfirmTrash = async () => {
     if (isReadOnly) return;
@@ -191,7 +251,7 @@ export function MediaLightbox({
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-zinc-100">{item.originalName}</p>
             <p className="text-[11px] text-zinc-400 tabular-nums">
-              {activeIndex + 1} / {items.length}
+              {activeIndex + 1} / {totalCount}
               {item.type === 'IMAGE' && (showOriginal ? ' · Full Original' : ' · 1280px WebP Preview')}
               {item.type === 'VIDEO' &&
                 (item.hasPreview ? ' · 720p Stream Preview' : ' · Processing preview…')}

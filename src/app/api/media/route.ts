@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { getVisibilityScopeWhere, requireAuth } from '@/lib/auth/guards';
 import { handleApiError, jsonError, jsonOk } from '@/lib/http/responses';
+import { fetchTimelineBuckets } from '@/lib/media/queries';
+import { TIMELINE_BATCH_SIZE } from '@/lib/media/window-cache';
 
 const listQuerySchema = z.object({
   type: z.enum(['ALL', 'IMAGE', 'VIDEO']).default('ALL'),
@@ -12,7 +14,13 @@ const listQuerySchema = z.object({
     .optional()
     .transform((v) => v === 'true' || v === '1'),
   albumId: z.string().uuid().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(48),
+  limit: z.coerce.number().int().min(0).max(TIMELINE_BATCH_SIZE).default(TIMELINE_BATCH_SIZE),
+  offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  includeBuckets: z
+    .enum(['true', 'false', '1', '0'])
+    .optional()
+    .transform((v) => v === 'true' || v === '1'),
+  tz: z.string().max(64).optional(),
   cursor: z.string().optional(),
 });
 
@@ -57,11 +65,19 @@ export async function GET(request: Request) {
       favoritesOnly: url.searchParams.get('favoritesOnly') ?? undefined,
       albumId: url.searchParams.get('albumId') ?? undefined,
       limit: url.searchParams.get('limit') ?? undefined,
+      offset: url.searchParams.get('offset') ?? undefined,
+      includeBuckets: url.searchParams.get('includeBuckets') ?? undefined,
+      tz: url.searchParams.get('tz') ?? undefined,
       cursor: url.searchParams.get('cursor') ?? undefined,
     });
 
-    const cursorObj = parsed.cursor ? decodeCursor(parsed.cursor) : null;
-    if (parsed.cursor && !cursorObj) {
+    if (parsed.limit === 0 && !parsed.includeBuckets) {
+      return jsonError(400, 'INVALID_LIMIT', 'limit must be at least 1 unless includeBuckets is requested');
+    }
+
+    const useOffsetMode = parsed.offset !== undefined;
+    const cursorObj = !useOffsetMode && parsed.cursor ? decodeCursor(parsed.cursor) : null;
+    if (!useOffsetMode && parsed.cursor && !cursorObj) {
       return jsonError(400, 'INVALID_CURSOR', 'Pagination cursor is malformed');
     }
 
@@ -113,34 +129,52 @@ export async function GET(request: Request) {
       }
     }
 
-    const rows = await prisma.media.findMany({
-      where: { AND: andConditions },
-      orderBy: [{ takenAt: parsed.sort }, { id: parsed.sort }],
-      take: parsed.limit + 1,
-      select: {
-        id: true,
-        visibilityScope: true,
-        type: true,
-        mimeType: true,
-        originalName: true,
-        sizeBytes: true,
-        width: true,
-        height: true,
-        durationSec: true,
-        takenAt: true,
-        uploadedAt: true,
-        transcodeStatus: true,
-        thumbKey: true,
-        previewKey: true,
-        exifMetadata: true,
-        favorites: {
-          where: { userId: auth.user.id },
-          select: { userId: true },
-        },
-      },
-    });
+    const rowsPromise =
+      parsed.limit > 0
+        ? prisma.media.findMany({
+            where: { AND: andConditions },
+            orderBy: [{ takenAt: parsed.sort }, { id: parsed.sort }],
+            ...(useOffsetMode ? { skip: parsed.offset } : {}),
+            take: parsed.limit + 1,
+            select: {
+              id: true,
+              visibilityScope: true,
+              type: true,
+              mimeType: true,
+              originalName: true,
+              sizeBytes: true,
+              width: true,
+              height: true,
+              durationSec: true,
+              takenAt: true,
+              uploadedAt: true,
+              transcodeStatus: true,
+              thumbKey: true,
+              previewKey: true,
+              exifMetadata: true,
+              favorites: {
+                where: { userId: auth.user.id },
+                select: { userId: true },
+              },
+            },
+          })
+        : Promise.resolve([]);
 
-    const hasMore = rows.length > parsed.limit;
+    const bucketsPromise = parsed.includeBuckets
+      ? fetchTimelineBuckets({
+          userId: auth.user.id,
+          role: auth.user.role,
+          type: parsed.type,
+          sort: parsed.sort,
+          favoritesOnly: parsed.favoritesOnly,
+          albumId: parsed.albumId,
+          timeZone: parsed.tz,
+        })
+      : Promise.resolve(null);
+
+    const [rows, bucketSummary] = await Promise.all([rowsPromise, bucketsPromise]);
+
+    const hasMore = parsed.limit > 0 && rows.length > parsed.limit;
     const pageItems = hasMore ? rows.slice(0, parsed.limit) : rows;
     const lastItem = pageItems[pageItems.length - 1];
 
@@ -163,7 +197,16 @@ export async function GET(request: Request) {
         exifMetadata: item.exifMetadata,
         isFavorite: item.favorites.length > 0,
       })),
+      offset: parsed.offset ?? 0,
+      limit: parsed.limit,
       nextCursor: hasMore && lastItem ? encodeCursor(lastItem) : null,
+      ...(bucketSummary
+        ? {
+            totalCount: bucketSummary.totalCount,
+            buckets: bucketSummary.buckets,
+            timeZone: bucketSummary.timeZone,
+          }
+        : {}),
     });
   } catch (err) {
     return handleApiError(err);
