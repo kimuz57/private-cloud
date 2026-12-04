@@ -27,6 +27,7 @@ about_you_python.mp4
 make_about_you_video.py
 antigravity_cloud_prompt.md
 
-# Docs
+# Docs & deploy helpers
 README.md
 DEPLOY_SECURITY.md
+deploy.sh
