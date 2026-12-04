@@ -27,7 +27,9 @@ about_you_python.mp4
 make_about_you_video.py
 antigravity_cloud_prompt.md
 
-# Docs & deploy helpers
+# Docs & deploy helpers (never bust app build cache)
 README.md
 DEPLOY_SECURITY.md
 deploy.sh
+docker-compose.yml
+.gitattributes

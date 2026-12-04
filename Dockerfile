@@ -43,7 +43,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 
-RUN npm ci && npx prisma generate
+RUN --mount=type=cache,id=pmcloud-npm-cache,target=/root/.npm \
+    npm ci && npx prisma generate
 
 # ==============================================================================
 # Stage 3: Next.js standalone builder
@@ -56,7 +57,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
 
 # Dummy build-time placeholder only; real secrets are injected exclusively at runtime
-RUN DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" \
+RUN --mount=type=cache,id=pmcloud-next-cache,target=/app/.next/cache \
+    DATABASE_URL="postgresql://build:build@127.0.0.1:5432/build" \
     APP_ENCRYPTION_KEY="0000000000000000000000000000000000000000000000000000000000000000" \
     npm run build
 
