@@ -6,6 +6,7 @@ import {
   groupMediaByDate,
   type MediaItemDTO,
 } from '@/lib/media/types';
+import { isExternalFileDrag, isInternalMediaDrop } from '@/lib/upload/drag-filter';
 
 function makeItem(id: string, takenAt: string): MediaItemDTO {
   return {
@@ -48,5 +49,42 @@ describe('Phase 4 timeline grouping and formatters', () => {
     expect(formatDuration(3661)).toBe('1:01:01');
     expect(formatShutterSpeed(0.004)).toBe('1/250s');
     expect(formatShutterSpeed(2)).toBe('2.0s');
+  });
+
+  it('allows real OS file drags while rejecting in-page image/thumbnail drags', () => {
+    // External OS file drop (Finder / Explorer / iPadOS Files & Photos)
+    expect(isExternalFileDrag({ types: ['Files'] }, false)).toBe(true);
+
+    // Same-page drag tracked via dragstart
+    expect(isExternalFileDrag({ types: ['Files'] }, true)).toBe(false);
+
+    // Browser / iPadOS dragging a rendered <img> includes text/html alongside Files
+    expect(isExternalFileDrag({ types: ['Files', 'text/uri-list', 'text/html'] }, false)).toBe(
+      false
+    );
+
+    // Text-only drag
+    expect(isExternalFileDrag({ types: ['text/plain'] }, false)).toBe(false);
+
+    // Drop referencing our own /api/media/ thumbnail endpoint
+    expect(
+      isInternalMediaDrop(
+        {
+          getData: (format) =>
+            format === 'text/uri-list' ? 'https://cloud.tcmg.me/api/media/abc/thumb' : '',
+        },
+        'https://cloud.tcmg.me'
+      )
+    ).toBe(true);
+
+    // External file drop with empty URI/HTML data
+    expect(
+      isInternalMediaDrop(
+        {
+          getData: () => '',
+        },
+        'https://cloud.tcmg.me'
+      )
+    ).toBe(false);
   });
 });

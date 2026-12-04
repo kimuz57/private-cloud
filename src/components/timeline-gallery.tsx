@@ -568,6 +568,8 @@ export function TimelineGallery({
                     >
                       <button
                         type="button"
+                        draggable={false}
+                        onDragStart={(e) => e.preventDefault()}
                         onClick={() => {
                           if (selectMode || selectedIds.size > 0) {
                             toggleSelection(item.id);
@@ -576,7 +578,7 @@ export function TimelineGallery({
                           }
                         }}
                         aria-label={`Open ${item.originalName}`}
-                        className="block h-full w-full text-left"
+                        className="no-native-drag block h-full w-full text-left"
                       >
                         {item.hasThumb ? (
                           /* eslint-disable-next-line @next/next/no-img-element */
@@ -584,9 +586,10 @@ export function TimelineGallery({
                             src={`/api/media/${item.id}/thumb`}
                             alt={item.originalName}
                             loading="lazy"
+                            draggable={false}
                             width={400}
                             height={400}
-                            className={`h-full w-full object-cover transition-transform duration-300 ${
+                            className={`no-native-drag pointer-events-none h-full w-full object-cover transition-transform duration-300 ${
                               isSelected ? 'scale-95 rounded-lg' : 'group-hover:scale-[1.03]'
                             }`}
                           />

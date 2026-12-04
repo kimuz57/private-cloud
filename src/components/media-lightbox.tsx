@@ -364,7 +364,9 @@ export function MediaLightbox({
                   : `/api/media/${item.id}/preview`
               }
               alt={item.originalName}
-              className="max-h-full max-w-full rounded-lg object-contain select-none"
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
+              className="no-native-drag max-h-full max-w-full rounded-lg object-contain"
             />
           ) : item.hasPreview ? (
             <video

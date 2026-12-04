@@ -91,6 +91,13 @@ pre,
   outline-offset: 2px;
 }
 
+.no-native-drag {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

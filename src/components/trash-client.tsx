@@ -260,9 +260,10 @@ export function TrashClient({ initialItems, initialTotalBytes }: TrashClientProp
                       src={`/api/media/${item.id}/thumb?includeDeleted=1`}
                       alt={item.originalName}
                       loading="lazy"
+                      draggable={false}
                       width={400}
                       height={300}
-                      className="h-full w-full object-cover opacity-90"
+                      className="no-native-drag pointer-events-none h-full w-full object-cover opacity-90"
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center text-[var(--text-muted)]">

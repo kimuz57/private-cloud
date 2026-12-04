@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatBytes, type MediaItemDTO } from '@/lib/media/types';
+import { isExternalFileDrag, isInternalMediaDrop } from '@/lib/upload/drag-filter';
 
 const CHUNK_SIZE_BYTES = 5 * 1024 * 1024; // 5 MiB per chunk (spec: 5-10 MB)
 const MAX_AUTO_CHUNK_RETRIES = 2;
@@ -74,6 +75,7 @@ export function UploadManager({
   const processingRef = useRef(false);
   const queueRef = useRef<UploadQueueItem[]>([]);
   const dragDepthRef = useRef(0);
+  const internalDragRef = useRef(false);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -303,24 +305,37 @@ export function UploadManager({
     }
   }, [registerTrigger]);
 
-  // Global drag-and-drop overlay when dragging files into the browser window
+  // Global drag-and-drop overlay when dragging external OS files into the browser window
   useEffect(() => {
     if (!enabled) return;
 
+    const handleDragStart = (e: DragEvent) => {
+      if (e.defaultPrevented) return;
+      internalDragRef.current = true;
+      dragDepthRef.current = 0;
+      setIsDragging(false);
+    };
+
+    const resetDragState = () => {
+      internalDragRef.current = false;
+      dragDepthRef.current = 0;
+      setIsDragging(false);
+    };
+
     const handleDragEnter = (e: DragEvent) => {
-      if (!e.dataTransfer?.types?.includes('Files')) return;
+      if (!isExternalFileDrag(e.dataTransfer, internalDragRef.current)) return;
       e.preventDefault();
       dragDepthRef.current += 1;
       setIsDragging(true);
     };
 
     const handleDragOver = (e: DragEvent) => {
-      if (!e.dataTransfer?.types?.includes('Files')) return;
+      if (!isExternalFileDrag(e.dataTransfer, internalDragRef.current)) return;
       e.preventDefault();
     };
 
     const handleDragLeave = (e: DragEvent) => {
-      if (!e.dataTransfer?.types?.includes('Files')) return;
+      if (!isExternalFileDrag(e.dataTransfer, internalDragRef.current)) return;
       e.preventDefault();
       dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
       if (dragDepthRef.current === 0) {
@@ -329,20 +344,35 @@ export function UploadManager({
     };
 
     const handleDrop = (e: DragEvent) => {
+      const wasInternal = internalDragRef.current;
+      const isOwnMedia = isInternalMediaDrop(e.dataTransfer, window.location.origin);
+      resetDragState();
+
+      if (!isExternalFileDrag(e.dataTransfer, wasInternal) || isOwnMedia) {
+        if (wasInternal || isOwnMedia) {
+          e.preventDefault();
+        }
+        return;
+      }
+
       e.preventDefault();
-      dragDepthRef.current = 0;
-      setIsDragging(false);
       if (e.dataTransfer?.files?.length) {
         enqueueFiles(e.dataTransfer.files);
       }
     };
 
+    window.addEventListener('dragstart', handleDragStart);
+    window.addEventListener('dragend', resetDragState);
+    window.addEventListener('blur', resetDragState);
     window.addEventListener('dragenter', handleDragEnter);
     window.addEventListener('dragover', handleDragOver);
     window.addEventListener('dragleave', handleDragLeave);
     window.addEventListener('drop', handleDrop);
 
     return () => {
+      window.removeEventListener('dragstart', handleDragStart);
+      window.removeEventListener('dragend', resetDragState);
+      window.removeEventListener('blur', resetDragState);
       window.removeEventListener('dragenter', handleDragEnter);
       window.removeEventListener('dragover', handleDragOver);
       window.removeEventListener('dragleave', handleDragLeave);
